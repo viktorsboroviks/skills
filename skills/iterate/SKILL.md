@@ -158,7 +158,9 @@ the skill blocks. Omit it when there are no plain responses.
 - **Markers**: inline user feedback within the file. A pending marker is a line
   where the active prefix (default `i!`; overridden by `--marker`) appears as a
   standalone token (followed by a space or end-of-line, not inside inline code) after
-  the last `## Iteration #` heading and not inside a fenced code block. A marker where
+  the last `## Iteration #` heading and not inside a fenced code block. A marker's
+  content is its line plus the lines indented under it (nested list items,
+  continuation lines), up to the next line at the same or lower indent. A marker where
   the content starts with `/` (`<prefix> /skillname [args]`) dispatches that skill
   instead of producing a native response.
 - **CLI skill first**: when `/skill` is passed as an argument, it runs before all
