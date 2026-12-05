@@ -44,9 +44,10 @@ else is `<filepath>`. `--help` / `-h`: output the `## Usage` block and stop.
 2. **Read**: read the full file only when there is no active path yet, or the given
    `<filepath>` differs from the active path (a genuinely new session). When the given
    path equals the active path already in context — or no path was given — use the
-   incremental read: grep for the last `## Iteration` heading, get its line number, and
-   read from that line forward. Passing the same path again does not force a full re-read;
-   markers are only actionable after the last heading and the file is append-only, so the
+   incremental read: grep for the `## Iteration` headings, take the scan start (see Rules,
+   *Incremental reads*: normally the last heading), get its line number, and read from
+   that line forward. Passing the same path again does not force a full re-read; markers
+   are only actionable from the scan start on and the file is append-only, so the
    incremental read is always sufficient on a same-path re-invocation.
 3. **File check**: if the file does not exist, respond *"File not found: `<filepath>`.
    Create it first, then run `/iterate <filepath>`."* and stop.
@@ -61,7 +62,11 @@ else is `<filepath>`. `--help` / `-h`: output the `## Usage` block and stop.
    skill was given.
 6. **Collect markers**: from the read content, find all markers matching the active prefix
    (default `i!`; overridden by `--marker`). Classify as plain (`<prefix> text`) or skill
-   (`<prefix> /skillname [args]`).
+   (`<prefix> /skillname [args]`). Collect each marker together with the lines indented
+   under it, which are part of it: never from a search that prints matching lines only,
+   since that shows a marker's first line and hides the rest. Scan fenced code blocks
+   too, and keep the markers found there apart, with their line numbers (see Rules,
+   *Markers*).
 7. **Run marker-invoked skills**: dispatch each `<prefix> /skill` marker in file order.
    Compose each output under `### Command: /skill [args]` **into the iteration body** — do
    not print it as a conversational response; it is emitted once, in step 9. Omit this
@@ -158,11 +163,16 @@ the skill blocks. Omit it when there are no plain responses.
 - **Markers**: inline user feedback within the file. A pending marker is a line
   where the active prefix (default `i!`; overridden by `--marker`) appears as a
   standalone token (followed by a space or end-of-line, not inside inline code) after
-  the last `## Iteration #` heading and not inside a fenced code block. A marker's
+  the scan start (see *Incremental reads*). A marker's
   content is its line plus the lines indented under it (nested list items,
   continuation lines), up to the next line at the same or lower indent. A marker where
   the content starts with `/` (`<prefix> /skillname [args]`) dispatches that skill
   instead of producing a native response.
+- **Markers inside a fenced code block**: never skipped silently. Such a marker is
+  answered as a plain marker, and the iteration lists every one in a single line:
+  *"Found inside a code block (line N, ...): answered; a go, an approval or a skill
+  must stand outside a code block."* It never dispatches a skill and never counts as a
+  go or an approval. Text the agent itself wrote inside a code block is not a marker.
 - **CLI skill first**: when `/skill` is passed as an argument, it runs before all
   markers. Marker-invoked skills (`<prefix> /skill`) run after the CLI skill, in file
   order. Plain markers are addressed last, with context from all preceding skill output.
@@ -173,10 +183,15 @@ the skill blocks. Omit it when there are no plain responses.
   (e.g. `/rubberduck-method`) compose their output *into* the appended body rather than
   printing it separately. This roughly halves output tokens (measured ~835 saved on a
   2.4 KB body) with no loss to the file, which is the deliverable.
-- **Incremental reads**: on re-invocation, grep for the last `## Iteration #[0-9]`
-  heading and read from that line forward; full-file read only on init or active-path
-  change. The pattern `^## Iteration #[0-9]` matches any iteration number (the digit
-  anchors the prefix; multi-digit numbers match on their first digit).
+- **Incremental reads**: on re-invocation, grep for the `## Iteration #[0-9]` headings
+  and read from the scan start forward; full-file read only on init or active-path
+  change. The scan start is the heading of the first iteration appended since the user
+  last invoked `/iterate`: normally the last heading, an earlier one when the previous
+  turn appended more than one iteration (the user may have marked each of them). When
+  it is unclear how many the previous turn appended, start two headings back; a marker
+  that a later iteration already answered is not pending. The pattern
+  `^## Iteration #[0-9]` matches any iteration number (the digit anchors the prefix;
+  multi-digit numbers match on their first digit).
 - **External file changes**: any change to a file other than the active session file
   requires an explicit go from the user. When `i!` markers imply external changes,
   list the proposed changes (filename + one-line purpose) and end with "Awaiting
